@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GenAI Campaign Studio</title>
+  <style>
+    :root { --bg:#0f172a; --panel:#1e293b; --line:#334155; --text:#e2e8f0; --muted:#94a3b8; --accent:#6366f1; --ok:#22c55e; --bad:#ef4444; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); }
+    header { padding:20px 28px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; }
+    header h1 { font-size:20px; margin:0; }
+    header small { color:var(--muted); }
+    .layout { display:grid; grid-template-columns: 360px 1fr; gap:20px; padding:20px 28px; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+    .panel { min-width:0; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; }
+    label { display:block; font-size:13px; color:var(--muted); margin:12px 0 4px; }
+    input, textarea, select { width:100%; padding:9px 10px; border-radius:8px; border:1px solid var(--line); background:#0b1222; color:var(--text); font:inherit; }
+    textarea { min-height:90px; resize:vertical; }
+    .checks { display:flex; gap:12px; margin-top:6px; }
+    .checks label { display:flex; gap:6px; align-items:center; margin:0; color:var(--text); }
+    .checks input { width:auto; }
+    .buttons { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:18px; }
+    button { padding:10px; border:0; border-radius:8px; background:#334155; color:var(--text); font-weight:600; cursor:pointer; }
+    button.primary { background:var(--accent); grid-column: span 2; }
+    button:disabled { opacity:.5; cursor:wait; }
+    .tabs { display:flex; gap:6px; margin-bottom:14px; }
+    .tab { background:transparent; border:1px solid var(--line); }
+    .tab.active { background:var(--accent); border-color:var(--accent); }
+    .post { border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
+    .post h3 { margin:0 0 8px; font-size:14px; text-transform:capitalize; color:var(--muted); }
+    .post p { white-space:pre-wrap; margin:0 0 8px; line-height:1.5; }
+    .tags { color:#a5b4fc; font-size:14px; }
+    .badges { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+    .badge { font-size:12px; padding:3px 8px; border-radius:999px; border:1px solid; }
+    .badge.ok { color:var(--ok); border-color:var(--ok); }
+    .badge.bad { color:var(--bad); border-color:var(--bad); }
+    .meta { font-size:12px; color:var(--muted); margin-top:10px; }
+    .score { font-size:28px; font-weight:700; }
+    img.generated { max-width:100%; border-radius:10px; display:block; }
+    iframe { width:100%; height:520px; border:1px solid var(--line); border-radius:10px; background:white; }
+    pre { background:#0b1222; padding:12px; border-radius:8px; overflow:auto; max-height:300px; font-size:12px; }
+    .error { color:var(--bad); }
+    .empty { color:var(--muted); text-align:center; padding:60px 0; }
+    .hidden { display:none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>GenAI Campaign Studio</h1><small>Text, image and code generation with automatic quality checks</small></div>
+    <small id="providers"></small>
+  </header>
+
+  <div class="layout">
+    <form class="panel" id="brief">
+      <strong>Product brief</strong>
+      <label for="product_name">Product name</label>
+      <input id="product_name" value="MobiZ10" required maxlength="80">
+      <label for="description">Description</label>
+      <textarea id="description" required minlength="10">A flagship smartphone with a 200MP camera, 2-day battery life and an AI assistant built in. Launching at the end of this month.</textarea>
+      <label for="audience">Target audience</label>
+      <input id="audience" value="tech-savvy young professionals">
+      <label for="tone">Tone</label>
+      <input id="tone" value="bold and exciting">
+      <label>Platforms</label>
+      <div class="checks">
+        <label><input type="checkbox" name="platform" value="twitter" checked> Twitter</label>
+        <label><input type="checkbox" name="platform" value="instagram" checked> Instagram</label>
+        <label><input type="checkbox" name="platform" value="linkedin"> LinkedIn</label>
+      </div>
+      <label for="style">Image style</label>
+      <select id="style">
+        <option>photo-realistic</option><option>flat illustration</option><option>3d render</option>
+      </select>
+      <div class="buttons">
+        <button type="button" data-action="social">Social posts</button>
+        <button type="button" data-action="image">Image</button>
+        <button type="button" data-action="landing">Landing page</button>
+        <button type="button" data-action="campaign" class="primary">Full campaign</button>
+      </div>
+      <p class="error" id="error"></p>
+    </form>
+
+    <main class="panel">
+      <div class="tabs">
+        <button class="tab active" data-tab="social">Social</button>
+        <button class="tab" data-tab="image">Image</button>
+        <button class="tab" data-tab="landing">Landing page</button>
+      </div>
+      <section id="tab-social"><div class="empty">Fill in the brief and generate.</div></section>
+      <section id="tab-image" class="hidden"><div class="empty">No image yet.</div></section>
+      <section id="tab-landing" class="hidden"><div class="empty">No landing page yet.</div></section>
+    </main>
+  </div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function brief() {
+  return {
+    product_name: $("product_name").value.trim(),
+    description: $("description").value.trim(),
+    audience: $("audience").value.trim(),
+    tone: $("tone").value.trim(),
+    platforms: [...document.querySelectorAll("input[name=platform]:checked")].map(x => x.value),
+  };
+}
+
+function badges(checks) {
+  return `<div class="badges">${checks.map(c =>
+    `<span class="badge ${c.passed ? "ok" : "bad"}" title="${esc(c.detail)}">${c.passed ? "✓" : "✗"} ${esc(c.name)}</span>`).join("")}</div>`;
+}
+function meta(u) {
+  return `<div class="meta">${esc(u.provider)} · ${esc(u.model)} · ${u.input_tokens} in / ${u.output_tokens} out tokens · ${u.latency_ms} ms</div>`;
+}
+function showTab(name) {
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+  ["social","image","landing"].forEach(n => $("tab-" + n).classList.toggle("hidden", n !== name));
+}
+
+function renderSocial(r) {
+  $("tab-social").innerHTML =
+    `<div class="score">${Math.round(r.score * 100)}%</div><div class="meta">checks passed across all posts</div><br>` +
+    r.posts.map(p => `<div class="post"><h3>${esc(p.platform)}</h3><p>${esc(p.text)}</p>
+      <div class="tags">${p.hashtags.map(esc).join(" ")}</div>${badges(p.checks)}</div>`).join("") + meta(r.usage);
+}
+function renderImage(r) {
+  $("tab-image").innerHTML = `<img class="generated" src="${r.image_data_url}" alt="Generated product image">
+    <label>Prompt sent to the image model</label><pre>${esc(r.prompt_used)}</pre>${meta(r.usage)}`;
+}
+function renderLanding(r) {
+  $("tab-landing").innerHTML = `<div class="score">${Math.round(r.score * 100)}%</div>${badges(r.checks)}<br>
+    <iframe sandbox="" title="Landing page preview"></iframe>
+    <label>Generated HTML</label><pre>${esc(r.html)}</pre>${meta(r.usage)}`;
+  $("tab-landing").querySelector("iframe").srcdoc = r.html;
+}
+
+async function call(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json();
+  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
+  return data;
+}
+
+async function run(action) {
+  const b = brief();
+  if (!b.platforms.length) { $("error").textContent = "Pick at least one platform."; return; }
+  $("error").textContent = "";
+  const buttons = document.querySelectorAll(".buttons button");
+  buttons.forEach(x => x.disabled = true);
+  try {
+    if (action === "social") { renderSocial(await call("/api/social", b)); showTab("social"); }
+    if (action === "image") { renderImage(await call("/api/image", { brief: b, style: $("style").value })); showTab("image"); }
+    if (action === "landing") { renderLanding(await call("/api/landing-page", b)); showTab("landing"); }
+    if (action === "campaign") {
+      const r = await call("/api/campaign", b);
+      renderSocial(r.social); renderImage(r.image); renderLanding(r.landing_page); showTab("social");
+    }
+  } catch (e) {
+    $("error").textContent = e.message;
+  } finally {
+    buttons.forEach(x => x.disabled = false);
+  }
+}
+
+document.querySelectorAll("[data-action]").forEach(b => b.addEventListener("click", () => run(b.dataset.action)));
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => showTab(t.dataset.tab)));
+fetch("/api/health").then(r => r.json()).then(h => $("providers").textContent = `text: ${h.text_provider} · image: ${h.image_provider}`);
+</script>
+</body>
+</html>
